@@ -368,7 +368,9 @@ Each of these is a candidate clarification for the spec:
 
 1. **`hello` with zero or several ports, before handoff.** The draft at `c56ab13`
    requires teardown. The model removes the frame, closes each transferred port
-   that is not already bound, and does not bind.
+   that is not already bound, and does not bind. That close list is only this
+   pre-handoff case. A second hello closes the bound port from `revoke`. The host
+   closes any extra fresh transfers with `freshCloses`.
 2. **Window messages other than `hello` before handoff.** The same draft treats
    them as a bootstrap fault. The model removes the frame.
 3. **`hello` naming a port already bound to another frame.** The draft requires

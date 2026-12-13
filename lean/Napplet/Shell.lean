@@ -931,6 +931,9 @@ private def occupiedFrame : ShellState := {
     (match childFirst false 1 7 env with | .nap 7 e => e == env | _ => false) &&
     (step faultCrypto faultCfg occupiedFrame (.windowMsg 1)).2 ==
       [.closePort 7, .removeFrame 1]
+#guard (step faultCrypto faultCfg occupiedFrame (.hello 1 [8, 9])).2 ==
+  [.closePort 7, .removeFrame 1]
+#guard freshCloses occupiedFrame [8, 9] == [.closePort 8, .closePort 9]
 #guard (step faultCrypto faultCfg waitingFrame (.hello 0 [1])).2 = [.bound 0 1 faultId]
 #guard
   let r := step faultCrypto faultCfg occupiedFrame (.hello 0 [7])

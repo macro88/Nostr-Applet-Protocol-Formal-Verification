@@ -80,7 +80,12 @@ and the browser.
   `webkitRTCIceCandidate` and `mozRTCIceCandidate`, each as a non-writable,
   non-configurable `undefined`, before napplet script runs. A name that merely
   contains `RTC` later in the string is not one of those aliases. That removal
-  does not reach a child realm. Before creating the iframe the embedding document
+  does not reach a child realm. Each installation must leave a non-writable,
+  non-configurable data property whose value is `undefined`. If `defineProperty`
+  throws, or the descriptor is missing, configurable, writable, a getter, or still
+  holds a value, the bootstrap does not post `napplet.hello`, removes the remaining
+  `script` elements, and returns. The host MUST NOT run napplet script in that
+  frame and MUST NOT treat it as handed off. Before creating the iframe the embedding document
   MUST already enforce `frame-src 'none'` (HTTP header or a `meta` element in that
   document's `head`). If the host cannot ensure that policy, it MUST NOT create
   the iframe. `srcdoc` still loads when the policy is in effect. `inst`
@@ -101,8 +106,12 @@ and the browser.
   window messages from frames it did not create. `Input.windowMsg` does not carry
   the transferred port list. The host closes those ports itself with
   `Shell.freshCloses` before applying the runtime outputs, and does not close a
-  port already bound to another frame. A bad `hello` emits those closes from
-  `Shell.closeUnbound`.
+  port already bound to another frame. `Shell.closeUnbound` emits those closes
+  only for a pre-handoff `hello` whose port list is not a single port. A `hello`
+  on an already-bound frame is a second hello: the runtime emits `closePort` for
+  the bound port and `removeFrame` only. Fresh ports transferred with that hello
+  are not in the runtime output. The host closes them with `Shell.freshCloses`
+  as well, and does not close a port already bound to another frame.
 * **Presentation metadata.** To show a manifest's `icon`, `screenshot` or `preview`
   (`VerifiedManifest.metadata`), the host fetches the blob by hash from the `server`
   origins (BUD-01), verifies its SHA-256, decodes it as the declared format (PNG, JPEG

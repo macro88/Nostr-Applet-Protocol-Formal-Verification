@@ -185,14 +185,27 @@ def tpl8 : String := ";
     napplet[d] = Object.freeze(o);
   });
   Object.defineProperty(window, \"napplet\", { value: Object.freeze(napplet), writable: false, configurable: false });
-  [\"RTCPeerConnection\", \"RTCDataChannel\", \"RTCSessionDescription\", \"RTCIceCandidate\", \"webkitRTCPeerConnection\", \"mozRTCPeerConnection\", \"webkitRTCSessionDescription\", \"mozRTCSessionDescription\", \"webkitRTCIceCandidate\", \"mozRTCIceCandidate\"].forEach(function (name) {
-    try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
-  });
+  var rtcOk = true;
+  function lockRtc(name) {
+    try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); }
+    catch (e) { rtcOk = false; }
+    try {
+      var desc = Object.getOwnPropertyDescriptor(window, name);
+      if (!desc || desc.configurable || desc.writable || desc.get || desc.set || desc.value !== undefined) { rtcOk = false; }
+    } catch (e2) { rtcOk = false; }
+  }
+  [\"RTCPeerConnection\", \"RTCDataChannel\", \"RTCSessionDescription\", \"RTCIceCandidate\", \"webkitRTCPeerConnection\", \"mozRTCPeerConnection\", \"webkitRTCSessionDescription\", \"mozRTCSessionDescription\", \"webkitRTCIceCandidate\", \"mozRTCIceCandidate\"].forEach(lockRtc);
   Object.getOwnPropertyNames(window).forEach(function (name) {
-    if (name.indexOf(\"RTC\") === 0) {
-      try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
-    }
+    if (name.indexOf(\"RTC\") === 0) { lockRtc(name); }
   });
+  if (!rtcOk) {
+    try {
+      Array.prototype.forEach.call(document.getElementsByTagName(\"script\"), function (node) {
+        if (node.parentNode) { node.parentNode.removeChild(node); }
+      });
+    } catch (e3) {}
+    return;
+  }
   window.parent.postMessage({ type: \"napplet.hello\" }, \"*\", [channel.port2]);
 })();
 "
@@ -313,7 +326,10 @@ theorem srcdoc_order (bytes : Bytes) (exposed : List Domain) :
     "mozRTCSessionDescription", "webkitRTCIceCandidate", "mozRTCIceCandidate"].all fun name =>
   ((bootstrapJs []).splitOn name).length == 2 ∧
   ((bootstrapJs []).splitOn ("\"" ++ name ++ "\"")).length == 2
-#guard ((bootstrapJs []).splitOn "writable: false, configurable: false").length == 4
+#guard ((bootstrapJs []).splitOn "writable: false, configurable: false").length == 3
+#guard ((bootstrapJs []).splitOn "catch (e) {}").length == 1
+#guard ((bootstrapJs []).splitOn "rtcOk = false").length == 4
+#guard ((bootstrapJs []).splitOn "if (!rtcOk)").length == 2
 
 -- end to end: the baseline CSP and the real bootstrap come first in head
 #guard
