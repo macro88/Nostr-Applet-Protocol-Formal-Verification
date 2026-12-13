@@ -23,8 +23,10 @@ Main results (all over every reachable state):
 * `dispatch_sender_verified`: the sender identity attached to a dispatched message
   is one the runtime computed from verified bytes.
 * `dispatch_domain_exposed`: only exposed domains are dispatched.
-* `revoke_*`: second hello, post-handoff window message, second load and port
-  close each close the port, drop the binding and every grant, and remove the frame.
+* `revoke_*`: a bootstrap fault, a hello that presents an already-bound port, a
+  second hello, any window message on a live frame, a second load and a port
+  close each remove the presenting frame. A frame that already holds a port also
+  closes that port and drops its binding and grants.
 * `removed_stays_removed`, `no_rebind_removed`: identities are never re-bound to an
   existing iframe.
 * `Inv` is an inductive invariant: bindings and frames agree, grants exist only on
@@ -139,13 +141,13 @@ def step (c : Crypto) (cfg : ShellConfig) (s : ShellState) : Event → ShellStat
               frames := upd s.frames w (some (.live id ex (some p) ld))
               bindings := upd s.bindings p (some ⟨w, id, ex⟩) },
            [.bound w p id])
-        | some _ => (s, [])
-      | _ => (s, [])
+        | some _ => revoke s w
+      | _ => revoke s w
     | some (.live _ _ (some _) _) => revoke s w
     | _ => (s, [])
   | .windowMsg w =>
     match s.frames w with
-    | some (.live _ _ (some _) _) => revoke s w
+    | some (.live _ _ _ _) => revoke s w
     | _ => (s, [])
   | .portClosed p =>
     match s.bindings p with
@@ -211,12 +213,14 @@ theorem dispatch_inv {e : Event} {p : PortId} {sender : Identity} {d : Domain} {
     simp only [step, revoke] at h
     split at h <;> (try split at h) <;> simp at h
   | hello w ports =>
-    simp only [step, revoke] at h
+    simp only [step] at h
     split at h
     · split at h
-      · split at h <;> simp at h
-      · simp at h
-    · split at h <;> simp at h
+      · split at h
+        · simp at h
+        · simp only [revoke] at h; split at h <;> simp at h
+      · simp only [revoke] at h; split at h <;> simp at h
+    · simp only [revoke] at h; split at h <;> simp at h
     · simp at h
   | windowMsg w =>
     simp only [step, revoke] at h
@@ -284,8 +288,8 @@ theorem removed_stays_removed {w : WindowId} (e : Event) (h : s.frames w = some 
       split
       · split
         · simp [upd, this, h]
-        · exact h
-      · exact h
+        · exact revoke_frames_removed h
+      · exact revoke_frames_removed h
     · exact revoke_frames_removed h
     · exact h
   | windowMsg w' =>
@@ -315,7 +319,7 @@ theorem no_rebind_removed {w : WindowId} {p : PortId} {id : Identity} (e : Event
   intro hm
   cases e with
   | hello w' ports =>
-    simp only [step, revoke] at hm
+    simp only [step] at hm
     split at hm
     · rename_i hf
       split at hm
@@ -323,9 +327,9 @@ theorem no_rebind_removed {w : WindowId} {p : PortId} {id : Identity} (e : Event
         · simp at hm
           obtain ⟨rfl, -, -⟩ := hm
           simp_all
-        · simp at hm
-      · simp at hm
-    · split at hm <;> simp at hm
+        · unfold revoke at hm; split at hm <;> simp at hm
+      · unfold revoke at hm; split at hm <;> simp at hm
+    · unfold revoke at hm; split at hm <;> simp at hm
     · simp at hm
   | create w' m bytes =>
     simp only [step] at hm
@@ -613,8 +617,8 @@ theorem Inv.step {c : Crypto} {cfg : ShellConfig} {s : ShellState} (hi : Inv c c
               obtain ⟨rfl, rfl, -, -⟩ := hf'
               exact hi.frame_verified _ _ _ _ _ hf
             · exact hi.frame_verified _ _ _ _ _ hf'
-        · exact hi
-      · exact hi
+        · exact hi.revoke w
+      · exact hi.revoke w
     · exact hi.revoke w
     · exact hi
   | windowMsg w =>
@@ -745,8 +749,8 @@ theorem step_unbind (e : Event) {q : PortId} (h : (step c cfg s e).1.bindings q 
           split at h
           · simp at h
           · exact .inl h
-        · exact .inl
-      · exact .inl
+        · exact revoke_unbind
+      · exact revoke_unbind
     · exact revoke_unbind
     · exact .inl
   | windowMsg w =>
@@ -798,8 +802,8 @@ theorem step_bind (e : Event) {q : PortId} {b : Binding}
           split at h
           · rename_i hq; subst hq; exact .inr ⟨w, id, by simp⟩
           · exact .inl h
-        · exact .inl
-      · exact .inl
+        · intro h; exact .inl (revoke_bind h)
+      · intro h; exact .inl (revoke_bind h)
     · intro h; exact .inl (revoke_bind h)
     · exact .inl
   | windowMsg w =>
@@ -815,5 +819,64 @@ theorem step_bind (e : Event) {q : PortId} {b : Binding}
     simp only [step]; split <;> exact .inl
 
 end binding_changes
+
+section bootstrap_fault
+variable {c : Crypto} {cfg : ShellConfig} {s : ShellState}
+
+/-- A window message before handoff removes the frame and binds nothing. -/
+theorem pre_handoff_window_teardown {w : WindowId} {id : Identity} {ex : List Domain}
+    {ld : Bool} (h : s.frames w = some (.live id ex none ld)) :
+    let r := step c cfg s (.windowMsg w)
+    r.1.frames w = some .removed ∧ r.2 = [.removeFrame w] := by
+  simp [step, revoke, h]
+
+/-- A hello that is not exactly one port removes the unbound frame. -/
+theorem hello_wrong_count_teardown {w : WindowId} {id : Identity} {ex : List Domain}
+    {ld : Bool} {ports : List PortId}
+    (h : s.frames w = some (.live id ex none ld)) (hp : ∀ p, ports ≠ [p]) :
+    (step c cfg s (.hello w ports)).1.frames w = some .removed := by
+  cases ports with
+  | nil => simp [step, revoke, h]
+  | cons p rest =>
+    cases rest with
+    | nil => exact absurd rfl (hp p)
+    | cons _ _ => simp [step, revoke, h]
+
+/-- A hello that names a port already bound to another frame removes only the presenter. -/
+theorem hello_occupied_port_teardown {w : WindowId} {id : Identity} {ex : List Domain}
+    {ld : Bool} {p : PortId} {b : Binding}
+    (hf : s.frames w = some (.live id ex none ld)) (hb : s.bindings p = some b) :
+    let r := step c cfg s (.hello w [p])
+    r.1.frames w = some .removed ∧ r.1.bindings p = some b ∧ r.2 = [.removeFrame w] := by
+  simp [step, revoke, hf, hb]
+
+end bootstrap_fault
+
+/-! Vectors that fail if a pre-handoff fault is ignored or an occupied port is closed. -/
+private def faultCrypto : Crypto := { sha256 := fun _ => "", verifySig := fun _ => false }
+private def faultCfg : ShellConfig := { supported := [], policy := fun _ => [] }
+private def faultId : Identity := { dTag := some "d", artifactHash := "ab" }
+private def waitingFrame : ShellState := {
+  frames := fun w => if w = 0 then some (.live faultId [] none false) else none
+  bindings := fun _ => none
+  grants := fun _ => []
+}
+private def occupiedFrame : ShellState := {
+  frames := fun w =>
+    if w = 0 then some (.live faultId [] none false)
+    else if w = 1 then some (.live faultId [] (some 7) true)
+    else none
+  bindings := fun p => if p = 7 then some ⟨1, faultId, []⟩ else none
+  grants := fun _ => []
+}
+
+#guard (step faultCrypto faultCfg waitingFrame (.hello 0 [])).1.frames 0 = some .removed
+#guard (step faultCrypto faultCfg waitingFrame (.hello 0 [1, 2])).1.frames 0 = some .removed
+#guard (step faultCrypto faultCfg waitingFrame (.windowMsg 0)).1.frames 0 = some .removed
+#guard (step faultCrypto faultCfg waitingFrame (.hello 0 [1])).2 = [.bound 0 1 faultId]
+#guard
+  let r := step faultCrypto faultCfg occupiedFrame (.hello 0 [7])
+  r.1.frames 0 = some .removed ∧ r.1.frames 1 = some (.live faultId [] (some 7) true) ∧
+    r.1.bindings 7 = some ⟨1, faultId, []⟩ ∧ r.2 = [.removeFrame 0]
 
 end Napplet

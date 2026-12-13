@@ -115,8 +115,12 @@ theorem step_frames_frame (e : Event) (w : WindowId) :
     · split
       · split
         · simp [upd, hw]
-        · exact .inl rfl
-      · exact .inl rfl
+        · rcases revoke_frames_frame (s := s) w w' with h | h
+          · exact .inl h
+          · exact .inr (.inr h)
+      · rcases revoke_frames_frame (s := s) w w' with h | h
+        · exact .inl h
+        · exact .inr (.inr h)
     · rcases revoke_frames_frame (s := s) w w' with h | h
       · exact .inl h
       · exact .inr (.inr h)
@@ -177,8 +181,14 @@ theorem step_grants_frame (e : Event) (q : PortId) :
     simp only [step]
     split
     · split
-      · split <;> exact .inl rfl
-      · exact .inl rfl
+      · split
+        · exact .inl rfl
+        · rcases revoke_grants_frame (s := s) q w' with h | h
+          · exact .inl h
+          · exact .inr (.inr h)
+      · rcases revoke_grants_frame (s := s) q w' with h | h
+        · exact .inl h
+        · exact .inr (.inr h)
     · rcases revoke_grants_frame (s := s) q w' with h | h
       · exact .inl h
       · exact .inr (.inr h)
@@ -1218,8 +1228,8 @@ theorem live_stays (e : Event) (w : WindowId) (hl : IsLive (sh.frames w)) :
         · by_cases hw : w = w'
           · subst hw; exact .inl ⟨_, _, _, _, by dsimp only; rw [upd_same]⟩
           · exact .inl ⟨id, ex, p, ld, by simp [upd, hw, hf]⟩
-        · exact .inl ⟨id, ex, p, ld, hf⟩
-      · exact .inl ⟨id, ex, p, ld, hf⟩
+        · exact revoke_live_or w w' ⟨id, ex, p, ld, hf⟩
+      · exact revoke_live_or w w' ⟨id, ex, p, ld, hf⟩
     · exact revoke_live_or w w' ⟨id, ex, p, ld, hf⟩
     · exact .inl ⟨id, ex, p, ld, hf⟩
   | windowMsg w' =>
@@ -1272,8 +1282,8 @@ theorem boundPorts_step (e : Event) :
     · split
       · split
         · rename_i hb; simp [Runtime.boundPorts, hb]
-        · simp [Runtime.boundPorts]
-      · simp [Runtime.boundPorts]
+        · rw [boundPorts_revoke]; simp
+      · rw [boundPorts_revoke]; simp
     · rw [boundPorts_revoke]; simp
     · simp [Runtime.boundPorts]
   | windowMsg w =>

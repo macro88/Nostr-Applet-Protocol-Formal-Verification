@@ -10,7 +10,7 @@ import Napplet.Nap.Inc
 /-!
 # NAP-INC runtime component
 
-Upstream: `napplet/naps` `master`, `naps/NAP-INC.md` at `377bf939`.
+Upstream: `napplet/naps` `master`, `naps/NAP-INC.md` at `005a70fd`.
 
 Wire (napplet → shell): `inc.emit {topic, payload?}`, `inc.subscribe {id, topic}`,
 `inc.unsubscribe {topic}`, `inc.channel.open {id, target}`,

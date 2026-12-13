@@ -185,6 +185,14 @@ def tpl8 : String := ";
     napplet[d] = Object.freeze(o);
   });
   Object.defineProperty(window, \"napplet\", { value: Object.freeze(napplet), writable: false, configurable: false });
+  [\"RTCPeerConnection\", \"RTCDataChannel\", \"RTCSessionDescription\", \"RTCIceCandidate\", \"webkitRTCPeerConnection\", \"mozRTCPeerConnection\"].forEach(function (name) {
+    try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
+  });
+  Object.getOwnPropertyNames(window).forEach(function (name) {
+    if (name.indexOf(\"RTC\") === 0) {
+      try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
+    }
+  });
   window.parent.postMessage({ type: \"napplet.hello\" }, \"*\", [channel.port2]);
 })();
 "
@@ -300,6 +308,7 @@ theorem srcdoc_order (bytes : Bytes) (exposed : List Domain) :
 -- `noLt` changes nothing: the script has no `<` at all
 #guard (rawJs allDomains).toList.all (· ≠ '<')
 #guard bootstrapJs allDomains == rawJs allDomains
+#guard ((bootstrapJs []).splitOn "indexOf(\"RTC\")").length == 2
 
 -- end to end: the baseline CSP and the real bootstrap come first in head
 #guard
