@@ -1362,8 +1362,9 @@ form-action 'none'
   `mozRTCPeerConnection`, `webkitRTCSessionDescription`, `mozRTCSessionDescription`,
   `webkitRTCIceCandidate` and `mozRTCIceCandidate` from the napplet global before napplet script
   runs. If a descriptor cannot be installed as non-writable, non-configurable `undefined`, the
-  bootstrap does not post `napplet.hello`, removes the remaining script elements, and returns.
-  The shell MUST NOT run napplet script in that frame. The removal does not reach a child realm.
+  bootstrap calls `window.stop()` and does not post `napplet.hello`. Stopping aborts the parser,
+  so later napplet markup is not executed. The shell MUST NOT treat that frame as handed off.
+  The removal does not reach a child realm.
 - If host policy permits direct network access, `connect-src` MAY name only exact granted origins;
   wildcard or scheme-wide sources SHOULD NOT be used. This is outside the shell-mediated NAP model.
 - `'wasm-unsafe-eval'` permits WebAssembly compilation only, not `eval()`/`Function()`. Shells MUST

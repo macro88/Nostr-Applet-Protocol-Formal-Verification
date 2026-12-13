@@ -83,9 +83,9 @@ and the browser.
   does not reach a child realm. Each installation must leave a non-writable,
   non-configurable data property whose value is `undefined`. If `defineProperty`
   throws, or the descriptor is missing, configurable, writable, a getter, or still
-  holds a value, the bootstrap does not post `napplet.hello`, removes the remaining
-  `script` elements, and returns. The host MUST NOT run napplet script in that
-  frame and MUST NOT treat it as handed off. Before creating the iframe the embedding document
+  holds a value, the bootstrap calls `window.stop()` and returns without posting
+  `napplet.hello`. That aborts the active parser, so later napplet markup is not
+  executed. The host MUST NOT treat that frame as handed off. Before creating the iframe the embedding document
   MUST already enforce `frame-src 'none'` (HTTP header or a `meta` element in that
   document's `head`). If the host cannot ensure that policy, it MUST NOT create
   the iframe. `srcdoc` still loads when the policy is in effect. `inst`

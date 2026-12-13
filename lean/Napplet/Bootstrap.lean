@@ -198,14 +198,7 @@ def tpl8 : String := ";
   Object.getOwnPropertyNames(window).forEach(function (name) {
     if (name.indexOf(\"RTC\") === 0) { lockRtc(name); }
   });
-  if (!rtcOk) {
-    try {
-      Array.prototype.forEach.call(document.getElementsByTagName(\"script\"), function (node) {
-        if (node.parentNode) { node.parentNode.removeChild(node); }
-      });
-    } catch (e3) {}
-    return;
-  }
+  if (!rtcOk) { window.stop(); return; }
   window.parent.postMessage({ type: \"napplet.hello\" }, \"*\", [channel.port2]);
 })();
 "
@@ -330,6 +323,7 @@ theorem srcdoc_order (bytes : Bytes) (exposed : List Domain) :
 #guard ((bootstrapJs []).splitOn "catch (e) {}").length == 1
 #guard ((bootstrapJs []).splitOn "rtcOk = false").length == 4
 #guard ((bootstrapJs []).splitOn "if (!rtcOk)").length == 2
+#guard ((bootstrapJs []).splitOn "window.stop()").length == 2
 
 -- end to end: the baseline CSP and the real bootstrap come first in head
 #guard
