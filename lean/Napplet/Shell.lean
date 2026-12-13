@@ -102,6 +102,42 @@ def revoke (s : ShellState) (w : WindowId) : ShellState × List Output :=
     ({ s with frames := upd s.frames w (some .removed) }, [.removeFrame w])
   | _ => (s, [])
 
+/-- `closePort` for transferred ports that no frame has bound. -/
+def freshCloses (s : ShellState) (ports : List PortId) : List Output :=
+  ports.filterMap fun p =>
+    match s.bindings p with
+    | none => some (.closePort p)
+    | some _ => none
+
+/-- A child browsing context replaces the browser input that revealed it. -/
+def childFirst (child : Bool) (w : WindowId) (p : PortId) (env : Envelope) : Event :=
+  if child then .windowMsg w else .nap p env
+
+/-- Close transferred ports that no frame has bound, then keep the teardown.
+A port already bound to another frame stays open. -/
+def closeUnbound (s : ShellState) (ports : List PortId) :
+    ShellState × List Output → ShellState × List Output
+  | (s', out) => (s', freshCloses s ports ++ out)
+
+@[simp] theorem closeUnbound_fst (s : ShellState) (ports : List PortId)
+    (r : ShellState × List Output) : (closeUnbound s ports r).1 = r.1 := by
+  cases r; rfl
+
+theorem closeUnbound_mem_right {s : ShellState} {ports : List PortId}
+    {r : ShellState × List Output} {o : Output} (h : o ∈ r.2) :
+    o ∈ (closeUnbound s ports r).2 := by
+  cases r
+  simpa [closeUnbound] using List.mem_append_right _ h
+
+theorem freshCloses_eq_closePort {s : ShellState} {ports : List PortId} {o : Output}
+    (h : o ∈ freshCloses s ports) : ∃ p, o = .closePort p := by
+  simp [freshCloses, List.mem_filterMap] at h
+  rcases h with ⟨p, -, hp⟩
+  cases hs : s.bindings p
+  · simp [hs] at hp
+    exact ⟨p, hp.symm⟩
+  · simp [hs] at hp
+
 /-- Admit a verified manifest, or say why not. -/
 def admit (c : Crypto) (cfg : ShellConfig) (m : ManifestEvent) (bytes : Bytes) :
     Except ManifestError (Identity × List Domain) :=
@@ -142,7 +178,7 @@ def step (c : Crypto) (cfg : ShellConfig) (s : ShellState) : Event → ShellStat
               bindings := upd s.bindings p (some ⟨w, id, ex⟩) },
            [.bound w p id])
         | some _ => revoke s w
-      | _ => revoke s w
+      | _ => closeUnbound s ports (revoke s w)
     | some (.live _ _ (some _) _) => revoke s w
     | _ => (s, [])
   | .windowMsg w =>
@@ -219,7 +255,11 @@ theorem dispatch_inv {e : Event} {p : PortId} {sender : Identity} {d : Domain} {
       · split at h
         · simp at h
         · simp only [revoke] at h; split at h <;> simp at h
-      · simp only [revoke] at h; split at h <;> simp at h
+      · simp only [closeUnbound, List.mem_append] at h
+        rcases h with h | h
+        · obtain ⟨_, hq⟩ := freshCloses_eq_closePort h
+          cases hq
+        · simp only [revoke] at h; split at h <;> simp at h
     · simp only [revoke] at h; split at h <;> simp at h
     · simp at h
   | windowMsg w =>
@@ -328,7 +368,11 @@ theorem no_rebind_removed {w : WindowId} {p : PortId} {id : Identity} (e : Event
           obtain ⟨rfl, -, -⟩ := hm
           simp_all
         · unfold revoke at hm; split at hm <;> simp at hm
-      · unfold revoke at hm; split at hm <;> simp at hm
+      · simp [closeUnbound, List.mem_append] at hm
+        rcases hm with hm | hm
+        · obtain ⟨_, hq⟩ := freshCloses_eq_closePort hm
+          cases hq
+        · unfold revoke at hm; split at hm <;> simp at hm
     · unfold revoke at hm; split at hm <;> simp at hm
     · simp at hm
   | create w' m bytes =>
@@ -750,7 +794,12 @@ theorem step_unbind (e : Event) {q : PortId} (h : (step c cfg s e).1.bindings q 
           · simp at h
           · exact .inl h
         · exact revoke_unbind
-      · exact revoke_unbind
+      · intro h
+        have hr : (revoke s w).1.bindings q = none := by simpa [closeUnbound_fst] using h
+        rcases revoke_unbind hr with h0 | h1
+        · exact .inl h0
+        · refine .inr ?_
+          simpa [closeUnbound] using List.mem_append_right (freshCloses s ports) h1
     · exact revoke_unbind
     · exact .inl
   | windowMsg w =>
@@ -871,8 +920,17 @@ private def occupiedFrame : ShellState := {
 }
 
 #guard (step faultCrypto faultCfg waitingFrame (.hello 0 [])).1.frames 0 = some .removed
-#guard (step faultCrypto faultCfg waitingFrame (.hello 0 [1, 2])).1.frames 0 = some .removed
+#guard (step faultCrypto faultCfg waitingFrame (.hello 0 [1, 2])).2 =
+  [.closePort 1, .closePort 2, .removeFrame 0]
 #guard (step faultCrypto faultCfg waitingFrame (.windowMsg 0)).1.frames 0 = some .removed
+#guard freshCloses waitingFrame [3, 4] = [.closePort 3, .closePort 4]
+#guard freshCloses occupiedFrame [7, 8] = [.closePort 8]
+#guard
+  let env : Envelope := { type := "keys.forward" }
+  (match childFirst true 1 7 env with | .windowMsg 1 => true | _ => false) &&
+    (match childFirst false 1 7 env with | .nap 7 e => e == env | _ => false) &&
+    (step faultCrypto faultCfg occupiedFrame (.windowMsg 1)).2 ==
+      [.closePort 7, .removeFrame 1]
 #guard (step faultCrypto faultCfg waitingFrame (.hello 0 [1])).2 = [.bound 0 1 faultId]
 #guard
   let r := step faultCrypto faultCfg occupiedFrame (.hello 0 [7])

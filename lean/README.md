@@ -202,7 +202,7 @@ the model. This table only shows, for each, which item of the two above it uses.
 
 | Spec | Source | Commit |
 |---|---|---|
-| NIP-5D | `dskvr/nips` branch `nip/5d` (nostr-protocol/nips#2303) | `66f6f1b61f792e502f2b7dee2ab7cdb583fe21f9` |
+| NIP-5D | `dskvr/nips` branch `nip/5d` (nostr-protocol/nips#2303) | `c56ab13d448b9995db58885813e9901569a96218` |
 | Web projection | `napplet/naps` `master` `projections/web.md`, with PR #148's `intent.launch` binding | `377bf939c6c906817084b43dd21d424de646dbc2`; PR #148 at `9e25e6768b0528e5848297ce0b338bb3c94302bf` |
 | NAP-INC | `napplet/naps` `master` (PR #162) | `005a70fd3e3f80f8221219c298c3a74170735b82` |
 | NAP-THEME | `napplet/naps` `master` | `377bf939c6c906817084b43dd21d424de646dbc2` |
@@ -366,8 +366,9 @@ None of the earlier theorems is false against the upstream text.
 
 Each of these is a candidate clarification for the spec:
 
-1. **`hello` with zero or several ports, before handoff.** The draft at `66f6f1b`
-   requires teardown. The model removes the frame and does not bind.
+1. **`hello` with zero or several ports, before handoff.** The draft at `c56ab13`
+   requires teardown. The model removes the frame, closes each transferred port
+   that is not already bound, and does not bind.
 2. **Window messages other than `hello` before handoff.** The same draft treats
    them as a bootstrap fault. The model removes the frame.
 3. **`hello` naming a port already bound to another frame.** The draft requires
@@ -393,8 +394,8 @@ Each of these is a candidate clarification for the spec:
 10. **RELAY: reusing a `subId`.** The new subscription replaces the caller's
     previous one with that `subId`. Subscriptions are namespaced per endpoint, so
     one napplet cannot close another's.
-11. **RELAY ciphertext detection.** The draft at `66f6f1b` says a shell SHOULD NOT
-    sign content it has reason to believe is ciphertext, and that detection is
+11. **RELAY ciphertext detection.** The draft at `c56ab13` says a shell SHOULD NOT
+    sign or broadcast content it has reason to believe is ciphertext, and that detection is
     heuristic. The model keeps the stronger refusal: an opaque `looksCiphertext`
     predicate on the napplet-supplied content is never signed or broadcast. For
     `publishEncrypted`, it checks the plaintext before the shell encrypts.
@@ -774,7 +775,7 @@ invocation rate limits; UPLOAD showing the metadata-stripping policy to the user
 allowance recurrence windows and target binding; CVM per-napplet concurrency limits;
 NOTIFY consent for `urgent`; DISPLAY update-rate bounds; KEYS caps on actions per
 napplet; and these:
-INC `shell:*` topic interception and emit ACLs, INTENT discovery of uninstalled
+INC emit ACLs, INTENT discovery of uninstalled
 recommendations, RESOURCE single-flight caching and per-minute rate limits, MEDIA
 promoted (detached) playback, CONFIG's `config.settingsOpened` acknowledgement and
 `$version` migration across artifact hashes.

@@ -119,8 +119,8 @@ theorem step_frames_frame (e : Event) (w : WindowId) :
           · exact .inl h
           · exact .inr (.inr h)
       · rcases revoke_frames_frame (s := s) w w' with h | h
-        · exact .inl h
-        · exact .inr (.inr h)
+        · exact .inl (by simpa [closeUnbound_fst] using h)
+        · exact .inr (.inr (closeUnbound_mem_right h))
     · rcases revoke_frames_frame (s := s) w w' with h | h
       · exact .inl h
       · exact .inr (.inr h)
@@ -187,8 +187,8 @@ theorem step_grants_frame (e : Event) (q : PortId) :
           · exact .inl h
           · exact .inr (.inr h)
       · rcases revoke_grants_frame (s := s) q w' with h | h
-        · exact .inl h
-        · exact .inr (.inr h)
+        · exact .inl (by simpa [closeUnbound_fst] using h)
+        · exact .inr (.inr (closeUnbound_mem_right h))
     · rcases revoke_grants_frame (s := s) q w' with h | h
       · exact .inl h
       · exact .inr (.inr h)
@@ -1229,7 +1229,9 @@ theorem live_stays (e : Event) (w : WindowId) (hl : IsLive (sh.frames w)) :
           · subst hw; exact .inl ⟨_, _, _, _, by dsimp only; rw [upd_same]⟩
           · exact .inl ⟨id, ex, p, ld, by simp [upd, hw, hf]⟩
         · exact revoke_live_or w w' ⟨id, ex, p, ld, hf⟩
-      · exact revoke_live_or w w' ⟨id, ex, p, ld, hf⟩
+      · rcases revoke_live_or w w' ⟨id, ex, p, ld, hf⟩ with h | h
+        · exact .inl (by simpa [closeUnbound_fst, IsLive] using h)
+        · exact .inr (closeUnbound_mem_right h)
     · exact revoke_live_or w w' ⟨id, ex, p, ld, hf⟩
     · exact .inl ⟨id, ex, p, ld, hf⟩
   | windowMsg w' =>
@@ -1260,6 +1262,22 @@ theorem create_none {w : WindowId} {m : ManifestEvent} {bytes : Bytes} (hn : sh.
 theorem boundPorts_revoke (w : WindowId) : Runtime.boundPorts (revoke sh w).2 = [] := by
   unfold revoke; split <;> rfl
 
+theorem boundPorts_append_closes {xs ys : List Napplet.Output}
+    (h : ∀ o ∈ xs, ∃ p, o = Napplet.Output.closePort p) :
+    Runtime.boundPorts (xs ++ ys) = Runtime.boundPorts ys := by
+  induction xs with
+  | nil => simp
+  | cons o xs ih =>
+    rcases h o (by simp) with ⟨_, rfl⟩
+    simp [Runtime.boundPorts]
+    exact ih fun o' ho => h o' (by simp [ho])
+
+theorem boundPorts_closeUnbound (w : WindowId) (ports : List PortId) :
+    Runtime.boundPorts (closeUnbound sh ports (revoke sh w)).2 = [] := by
+  simp only [closeUnbound]
+  rw [boundPorts_append_closes (fun o ho => freshCloses_eq_closePort ho)]
+  exact boundPorts_revoke w
+
 /-- A shell step binds at most one port, and only one that was unbound. -/
 theorem boundPorts_step (e : Event) :
     (Runtime.boundPorts (Napplet.step c scfg sh e).2).length ≤ 1 ∧
@@ -1283,7 +1301,7 @@ theorem boundPorts_step (e : Event) :
       · split
         · rename_i hb; simp [Runtime.boundPorts, hb]
         · rw [boundPorts_revoke]; simp
-      · rw [boundPorts_revoke]; simp
+      · rw [boundPorts_closeUnbound]; simp
     · rw [boundPorts_revoke]; simp
     · simp [Runtime.boundPorts]
   | windowMsg w =>

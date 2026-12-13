@@ -73,12 +73,17 @@ and the browser.
   (`Srcdoc.baselineCsp`) `meta` as the first element of `head` and the bootstrap
   (`Bootstrap.bootstrapJs exposed`, implementing `Binding` and `BindingApi`) right after
   it, before any napplet script (`Srcdoc.csp_first`), exposing exactly `exposed` as
-  `window.napplet.<domain>`. The injected policy is required: `connect-src` is `'none'`
+  `window.napplet.<domain>`.   The injected policy is required: `connect-src` is `'none'`
   unless a separate host policy grants exact origins. The bootstrap also removes
-  `RTC*` constructors and the `webkit`/`moz` aliases from the napplet global before
-  napplet script runs. That removal does not reach a child realm. The embedding page
-  should be served with `frame-src 'none'` so a pre-load navigation is blocked;
-  `srcdoc` still loads. `inst`
+  `RTC*` constructors and the six vendor aliases `webkitRTCPeerConnection`,
+  `mozRTCPeerConnection`, `webkitRTCSessionDescription`, `mozRTCSessionDescription`,
+  `webkitRTCIceCandidate` and `mozRTCIceCandidate`, each as a non-writable,
+  non-configurable `undefined`, before napplet script runs. A name that merely
+  contains `RTC` later in the string is not one of those aliases. That removal
+  does not reach a child realm. Before creating the iframe the embedding document
+  MUST already enforce `frame-src 'none'` (HTTP header or a `meta` element in that
+  document's `head`). If the host cannot ensure that policy, it MUST NOT create
+  the iframe. `srcdoc` still loads when the policy is in effect. `inst`
   is the host's identifier for this napplet instance (NAP-STORAGE §Instance Scope): it
   MUST differ between instances that exist at the same time (Unique) and MUST be the
   same for the same instance across reloads and sessions (Stable). A shell that must
@@ -87,12 +92,17 @@ and the browser.
 * **Browser events.** The host reports the iframe's `load` events, window messages
   from its `contentWindow` (`hello` when `{type: "napplet.hello"}`, with the
   transferred ports), every message on a bound port as `Input.message`, and a port
-  closing or erroring as `Input.portClosed`. On any event it already reports, a
-  child browsing context (`window.length > 0`) is delivered as `Input.windowMsg`.
-  A child created and removed between those events can be missed. It applies
-  `closePort` with `MessagePort.close()` and `removeFrame` by removing the iframe,
-  and drops window messages from frames it did not create. A bootstrap fault closes
-  transferred ports that are not already bound to another frame.
+  closing or erroring as `Input.portClosed`. A child browsing context
+  (`window.length > 0`) replaces the input that revealed it: the host delivers
+  `Input.windowMsg` and does not also deliver that message, so the runtime never
+  dispatches it (`Shell.childFirst`). A child created and removed between events
+  the host already reports can be missed. It applies `closePort` with
+  `MessagePort.close()` and `removeFrame` by removing the iframe, and drops
+  window messages from frames it did not create. `Input.windowMsg` does not carry
+  the transferred port list. The host closes those ports itself with
+  `Shell.freshCloses` before applying the runtime outputs, and does not close a
+  port already bound to another frame. A bad `hello` emits those closes from
+  `Shell.closeUnbound`.
 * **Presentation metadata.** To show a manifest's `icon`, `screenshot` or `preview`
   (`VerifiedManifest.metadata`), the host fetches the blob by hash from the `server`
   origins (BUD-01), verifies its SHA-256, decodes it as the declared format (PNG, JPEG

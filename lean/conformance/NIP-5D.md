@@ -1,6 +1,6 @@
 # NIP-5D conformance
 
-Upstream: `nostr-protocol/nips` PR #2303, `5D.md` at `66f6f1b61f792e502f2b7dee2ab7cdb583fe21f9`.
+Upstream: `nostr-protocol/nips` PR #2303, `5D.md` at `c56ab13d448b9995db58885813e9901569a96218`.
 The pull request is still open. This file tracks that draft, not an adopted NIP.
 Lean: `Napplet/Shell.lean` (transport and identity state machine), `Napplet/Manifest.lean`
 (verification and metadata), `Napplet/Capability.lean` (exposure, `R`/`N` checks),
@@ -88,7 +88,7 @@ the frame, and a hello that presents an already-bound port removes only the pres
 | 72 | Security 3: binding to the verified document's port; "the shell tears the frame down" on navigation/reload | (restates) | OK | Rows 21–26 |
 | 73 | Security 4: "a napplet failing either check MUST be rejected" | MUST | OK | `Manifest.lean:246,258`; `Shell.lean:121` (`rejected`) |
 | 74 | Security 5: "Runtime injection ... MUST be limited to the `window.napplet` namespace and MUST NOT change the napplet bytes used to compute `artifactHash`" | MUST | OK + HOST | Hash computed from the fetched bytes before injection (`Manifest.lean:258-261`); injection `Host.lean:57-60`; `Srcdoc.buildSrcdoc_bytes`: injection never changes the verified bytes (a leading BOM is dropped, as UTF-8 decoding does) |
-| 75 | Security 7: shells SHOULD NOT sign content they have reason to believe is ciphertext | SHOULD NOT | OK | The model keeps the stronger refusal: `Host.looksCiphertext` is never signed or broadcast (decision 11) |
+| 75 | Security 7: shells SHOULD NOT sign or broadcast napplet-supplied content they have reason to believe is ciphertext | SHOULD NOT | OK | The model keeps the stronger refusal: `Host.looksCiphertext` is never signed or broadcast (decision 11) |
 | 76 | Security 7: "MUST NOT provide `window.nostr` (NIP-07) or any signing/encryption primitives" | MUST NOT | OK + HOST | No component exposes a sign/encrypt operation to napplets; row 13 |
 | 77 | CSP: shells MUST inject a CSP `meta` element as the first element in `head`, with `connect-src 'none'` unless a separate host policy grants exact origins | MUST | OK + HOST | `Host.lean`; `Srcdoc.csp_first`; `Srcdoc.baselineCsp` has `connect-src 'none'` |
 | 78 | "The shell MUST inject the policy only after verifying the signed artifact bytes, and the injected policy MUST remain outside the bytes used to compute `artifactHash`" | MUST | OK + HOST | `iframeCreated` only after `admit` (`Shell.lean:120-124`); hash from raw bytes (`Manifest.lean:258`); `Host.lean:57-59`; `Bootstrap.srcdoc` takes the bytes already verified by `checkManifest`; `Srcdoc.buildSrcdoc_bytes` |
@@ -97,7 +97,7 @@ the frame, and a hello that presents an already-bound port removes only the pres
 | 81 | "A shell that needs to restrict its own embedders MUST set `frame-ancestors` on the shell's HTTP response" | MUST (conditional) | RESOLVED (was MISMATCH) (host doc) | Outside the iframe model; `Host.lean` does not mention it |
 | 82 | "Shells SHOULD treat data released to a napplet as disclosable by that napplet" | SHOULD | OK | Design stance; nothing in the model assumes otherwise |
 | 83 | A port is bound to at most one iframe; a hello that presents an already-bound port tears down the presenter and does not close that port | MUST | OK | `hello_occupied_port_teardown`; the occupied-port vector keeps binding `7` on window `1` |
-| 84 | Before handoff, zero or several ports, or any other window message, removes the iframe and does not keep waiting | MUST | OK | `hello_wrong_count_teardown`, `pre_handoff_window_teardown`, and the three waiting-frame guards |
-| 85 | A child browsing context (`window.length > 0`) is replacement evidence | MUST | HOST | `Host.lean` delivers `Input.windowMsg` on events the host already reports. A child created and removed between events can be missed |
-| 86 | The embedding page SHOULD be served with CSP `frame-src 'none'` | SHOULD | HOST | `Host.lean`. `srcdoc` still loads. Prerender, preconnect and dns-prefetch remain host-policy SHOULD items and are not a separate rejection |
-| 87 | A browser shell MUST remove `RTC*` constructors from the napplet global before napplet script | MUST | OK | `Bootstrap.tpl8` defines the listed names and any own property whose name starts with `RTC` as non-writable, non-configurable `undefined`. The removal does not reach a child realm |
+| 84 | Before handoff, zero or several ports, or any other window message, removes the iframe and closes transferred ports that are not already bound | MUST | OK | `hello_wrong_count_teardown`, `pre_handoff_window_teardown`. A bad `hello` emits `closePort` via `closeUnbound`. `windowMsg` has no port list; `freshCloses` is the host's close list |
+| 85 | A child browsing context (`window.length > 0`) is replacement evidence and replaces the input that revealed it | MUST | HOST | `Shell.childFirst` delivers only `Input.windowMsg`. The revealing message is not dispatched. A child created and removed between events can be missed |
+| 86 | Before creating the iframe the embedding document MUST enforce `frame-src 'none'`; if the host cannot, it MUST NOT load the napplet | MUST | HOST | `Host.lean`. `srcdoc` still loads when the policy is in effect. A host that cannot establish it never reaches `Input.create`. Prerender, preconnect and dns-prefetch remain host-policy SHOULD items |
+| 87 | A browser shell MUST remove `RTC*` constructors and the six `webkit`/`moz` aliases from the napplet global before napplet script | MUST | OK | `Bootstrap.tpl8` names all six aliases in the explicit list and redefines each, plus any own property whose name starts with `RTC`, as non-writable, non-configurable `undefined`. The prefix scan does not cover the aliases. The removal does not reach a child realm |

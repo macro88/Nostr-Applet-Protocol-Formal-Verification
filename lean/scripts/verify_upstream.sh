@@ -5,7 +5,7 @@
 set -euo pipefail
 dir=${1:?usage: verify_upstream.sh DIR}; mkdir -p "$dir"
 raw() { gh api -H "Accept: application/vnd.github.raw" "repos/$1/contents/$2?ref=$3"; }
-raw dskvr/nips 5D.md 66f6f1b61f792e502f2b7dee2ab7cdb583fe21f9 > "$dir/5D.md"
+raw dskvr/nips 5D.md c56ab13d448b9995db58885813e9901569a96218 > "$dir/5D.md"
 # web projection with PR #148 (intent.launch binding)
 raw napplet/naps projections/web.md 9e25e6768b0528e5848297ce0b338bb3c94302bf > "$dir/web.md"
 while read -r w sha; do raw napplet/naps "naps/NAP-$w.md" "$sha" > "$dir/NAP-$w.md"; done <<'T'

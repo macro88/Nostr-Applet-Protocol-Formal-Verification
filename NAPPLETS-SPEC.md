@@ -477,8 +477,8 @@ import { renderNappletRuntimePreludeCall } from '@napplet/shim/prelude';
 MUST: verify manifest signature and artifact hash before execution; create sandboxed iframes as
 specified; accept the single hello and bind identity to the port; tear down on revocation triggers;
 inject only supported domains; enforce capability, consent and storage policy by verified identity;
-never expose keys, wallet credentials or raw network; should not sign content the shell has
-reason to believe is ciphertext. Detection is heuristic.
+never expose keys, wallet credentials or raw network; should not sign or broadcast content
+the shell has reason to believe is ciphertext. Detection is heuristic.
 
 MAY: expose any subset of domains; broker signing via NIP-46 remote signer, NIP-07 extension or
 own key management; scope storage per napplet; gate signing, payments, uploads and relays by
@@ -662,14 +662,16 @@ Transposition on emit: remove query, percent-decode pairs into a text-to-text pa
 coercion; reject fragment, malformed encoding, repeated names, or explicit payload with query.
 Structured data MUST use an explicit payload with a queryless topic.
 
-MUST/security: exact string match on the full topic (shell MAY intercept `shell:*`); shell copies
+MUST/security: exact string match on the full topic (the shell MUST NOT consume a topic
+instead of routing it to subscribers); shell copies
 topic unchanged; no delivery back to the emitter; `sender` derived from the authenticated endpoint;
 target must exist and be live before open; `inc.channel.opened` MUST be enqueued before a successful
 open result; auth checked once at open, not per message; shell MUST send `inc.channel.closed` to
 both sides on close, iframe removal or ACL revocation; on endpoint destruction it sends
 `inc.channel.closed` with reason `"peer destroyed"` to the surviving endpoint; binding retains buffered events and the terminal closed record until a handler
 registers, and on overflow MUST close the channel and notify both sides; broadcast excludes the
-sender and SHOULD NOT carry sensitive data; topic namespaces are not enforced, receivers SHOULD
+sender and SHOULD NOT carry sensitive data; a payload is delivered unchanged, and a per-channel
+limit closes that channel instead of dropping one recipient; topic namespaces are not enforced, receivers SHOULD
 check `sender`. A compromised extension forging channel messages is an accepted trust boundary.
 
 ### 15.4 NAP-THEME (`theme`)
@@ -1326,8 +1328,8 @@ unforgeable sender identity.
 5. **Injection** is outside the signed artifact, limited to the `window.napplet` namespace, and
    MUST NOT change the bytes used for `artifactHash`.
 6. **Silent ignore** of unknown types prevents capability probing.
-7. **No crypto in sandbox**: napplets produce cleartext only; shells SHOULD NOT sign content
-   they have reason to believe is ciphertext; no `window.nostr`.
+7. **No crypto in sandbox**: napplets produce cleartext only; shells SHOULD NOT sign or
+   broadcast content they have reason to believe is ciphertext; no `window.nostr`.
 
 ### 16.1 CSP
 
@@ -1353,10 +1355,13 @@ base-uri 'none';
 form-action 'none'
 ```
 
-- Without that separate host policy, `connect-src` is `'none'`. The embedding page SHOULD use
-  `frame-src 'none'`. Shells SHOULD refuse prerender, preconnect and dns-prefetch links.
-- A browser shell MUST remove `RTC*` constructors, and the listed `webkit` and `moz` aliases,
-  from the napplet global before napplet script runs. The removal does not reach a child realm.
+- Without that separate host policy, `connect-src` is `'none'`. Before creating the iframe the
+  embedding document MUST enforce `frame-src 'none'`. If the shell cannot ensure that policy, it
+  MUST NOT load the napplet. Shells SHOULD refuse prerender, preconnect and dns-prefetch links.
+- A browser shell MUST remove `RTC*` constructors and the six aliases `webkitRTCPeerConnection`,
+  `mozRTCPeerConnection`, `webkitRTCSessionDescription`, `mozRTCSessionDescription`,
+  `webkitRTCIceCandidate` and `mozRTCIceCandidate` from the napplet global before napplet script
+  runs. The removal does not reach a child realm.
 - If host policy permits direct network access, `connect-src` MAY name only exact granted origins;
   wildcard or scheme-wide sources SHOULD NOT be used. This is outside the shell-mediated NAP model.
 - `'wasm-unsafe-eval'` permits WebAssembly compilation only, not `eval()`/`Function()`. Shells MUST
